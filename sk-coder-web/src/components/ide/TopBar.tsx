@@ -1,17 +1,15 @@
 import { useIDEStore } from "@/store/ideStore"
 import logoIcon from "@/assets/logo-icon.png"
 import { buildPreview } from "@/lib/previewBuilder"
-import { runJavaScript } from "@/lib/jsRunner"
-import { runWithPiston, detectLanguageFromExtension } from "@/lib/pistonRunner"
-import { runOnBackend, isBackendAvailable } from "@/lib/backendRunner"
-import { parseErrors } from "@/components/ide/ErrorPanel"
+import { unifiedExecute, getFileExtension } from "@/lib/unifiedExecutor"
 import { toast } from "sonner"
+import { parseErrors } from "@/components/ide/ErrorPanel"
 
 export default function TopBar() {
   const {
     isRunning, setIsRunning, fileTree, activeTabId,
     addTerminalLine, clearTerminal, setActivePanel, setShowSettings, getActiveFile,
-    setPreviewContent, refreshPreview, setErrors, setTerminalType, openFileInTerminal, setPreviewResult,
+    setPreviewContent, setErrors, setPreviewResult,
   } = useIDEStore()
 
   const activeFile = getActiveFile()
@@ -28,17 +26,14 @@ export default function TopBar() {
       return
     }
 
-    const ext = activeFile.name.split(".").pop()?.toLowerCase() || ""
+    const ext = getFileExtension(activeFile.name)
     const code = activeFile.content || ""
 
-    const previewable = ["html", "htm", "css", "js", "jsx", "ts", "tsx"].includes(ext)
-    if (previewable) {
+    if (["html", "htm"].includes(ext)) {
       const html = buildPreview(fileTree, activeFile.path)
       setPreviewContent(html)
-      refreshPreview()
-      setPreviewResult(null)
       setActivePanel("preview")
-      toast.success("Preview updated")
+      toast.success("Preview ready")
       return
     }
 
@@ -48,62 +43,44 @@ export default function TopBar() {
     setIsRunning(true)
 
     try {
-      const backendLangs: Record<string, string> = {
-        py: "python", js: "node", jsx: "node", ts: "node", tsx: "node",
-        java: "java", cpp: "cpp", c: "c", rs: "rust", go: "go",
-        sh: "bash", bash: "bash",
+      addTerminalLine({ type: "info", content: `▶ Running ${activeFile.name}...` })
+
+      const result = await unifiedExecute(ext, code)
+
+      if (!result) {
+        addTerminalLine({ type: "error", content: `No executor available for .${ext}` })
+        setIsRunning(false)
+        return
       }
 
-      const backendLang = backendLangs[ext]
-      const backOk = backendLang ? await isBackendAvailable() : false
-
-      if (backOk && backendLang) {
-        addTerminalLine({ type: "info", content: `▶ Running ${activeFile.name} via backend...` })
-        const res = await runOnBackend(backendLang, code)
-        if (!res.error) {
-          if (res.stdout) for (const l of res.stdout.trimEnd().split("\n")) addTerminalLine({ type: "output", content: l })
-          if (res.stderr) {
-            for (const l of res.stderr.trimEnd().split("\n")) addTerminalLine({ type: "error", content: l })
-            const errs = parseErrors(res.stderr, activeFile.name)
-            if (errs.length) setErrors(errs)
-          }
-          if (!res.stdout && !res.stderr) addTerminalLine({ type: "info", content: "(no output)" })
-          addTerminalLine({ type: "success", content: `✓ Done  ⏱ ${res.executionTime}ms  exit ${res.exitCode}` })
-          setPreviewResult({ stdout: res.stdout || "", stderr: res.stderr || "", exitCode: res.exitCode ?? null })
-          return
+      if (result.stdout) {
+        for (const line of result.stdout.split("\n")) {
+          if (line.trim()) addTerminalLine({ type: "output", content: line })
         }
       }
 
-      if (["js", "jsx"].includes(ext)) {
-        addTerminalLine({ type: "info", content: `▶ Running ${activeFile.name} (JavaScript — browser sandbox)` })
-        const result = runJavaScript(code)
-        for (const line of result.output) addTerminalLine({ type: "output", content: line })
-        if (result.error) addTerminalLine({ type: "error", content: result.error })
-        if (result.output.length === 0 && !result.error) addTerminalLine({ type: "info", content: "(no output)" })
-        addTerminalLine({ type: "success", content: "✓ Done." })
-        setPreviewResult({ stdout: result.output.join("\n"), stderr: result.error || "", exitCode: result.error ? 1 : 0 })
-        return
+      if (result.stderr) {
+        for (const line of result.stderr.split("\n")) {
+          if (line.trim()) addTerminalLine({ type: "error", content: line })
+        }
+        const errors = parseErrors(result.stderr, activeFile.name)
+        if (errors.length) setErrors(errors)
       }
 
-      if (ext === "py") {
-        openFileInTerminal(activeFile.path, "python")
-        toast.info("Opening Python terminal…")
-        return
+      if (!result.stdout && !result.stderr) {
+        addTerminalLine({ type: "info", content: "(no output)" })
       }
 
-      const pistonLang = detectLanguageFromExtension(activeFile.name)
-      if (pistonLang) {
-        addTerminalLine({ type: "info", content: `▶ Compiling & running ${activeFile.name} via Wandbox...` })
-        const res = await runWithPiston(code, pistonLang)
-        if (res.output) for (const l of res.output.split("\n")) addTerminalLine({ type: "output", content: l })
-        if (res.stderr) for (const l of res.stderr.split("\n")) addTerminalLine({ type: "error", content: l })
-        if (!res.output && !res.stderr) addTerminalLine({ type: "info", content: "(no output)" })
-        addTerminalLine({ type: "success", content: "✓ Done." })
-        setPreviewResult({ stdout: res.output || "", stderr: res.stderr || "", exitCode: 0 })
-        return
-      }
+      addTerminalLine({
+        type: result.exitCode === 0 ? "success" : "error",
+        content: `✓ Done ⏱ ${result.executionTime}ms exit ${result.exitCode}`,
+      })
 
-      toast.info(`No runner for .${ext} files — open the Terminal tab and use 'run ${activeFile.name}'`)
+      setPreviewResult({
+        stdout: result.stdout,
+        stderr: result.stderr,
+        exitCode: result.exitCode,
+      })
     } finally {
       setIsRunning(false)
     }
