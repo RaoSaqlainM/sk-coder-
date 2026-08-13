@@ -1,4 +1,4 @@
-import { useRef, useState, useMemo } from "react"
+import { useRef, useState, useMemo, memo } from "react"
 import { MoreVertical } from "lucide-react"
 import { useIDEStore } from "@/store/ideStore"
 import { importFromZip, importFromFiles } from "@/lib/importProject"
@@ -207,13 +207,15 @@ function FileNodeItem({ node, depth, activePath }: FileNodeProps) {
       {node.type === "folder" && expanded && node.children && (
         <>
           {node.children.map((child) => (
-            <FileNodeItem key={child.id} node={child} depth={depth + 1} activePath={activePath} />
+            <FileNodeItemMemo key={child.id} node={child} depth={depth + 1} activePath={activePath} />
           ))}
         </>
       )}
     </>
   )
 }
+
+const FileNodeItemMemo = memo(FileNodeItem)
 
 export default function FileExplorer() {
   const { fileTree, setNewItem, importFiles, getActiveFile } = useIDEStore()
@@ -322,9 +324,8 @@ export default function FileExplorer() {
         )}
 
         {search
-          ? displayTree.map((node) => <FileNodeItem key={node.id} node={node} depth={0} activePath={activeFile?.path} />)
-          : fileTree.map((node) => <FileNodeItem key={node.id} node={node} depth={0} activePath={activeFile?.path} />)
-        }
+          ? displayTree.map((node) => <FileNodeItemMemo key={node.id} node={node} depth={0} activePath={activeFile?.path} />)
+          : fileTree.map((node) => <FileNodeItemMemo key={node.id} node={node} depth={0} activePath={activeFile?.path} />)}
       </div>
 
       <LangStats nodes={fileTree} />

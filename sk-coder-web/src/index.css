@@ -595,11 +595,16 @@ select { cursor: pointer; }
 /* Submenu (Open in Terminal ▶) */
 .context-submenu-trigger { position: relative; }
 .context-submenu {
-  position: absolute; left: 100%; top: -4px;
-  min-width: 160px; z-index: 1100;
+  position: absolute; top: -4px;
+  min-width: 180px; z-index: 1100;
   background: var(--bg-elevated); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-lg);
   padding: 0.25rem; animation: fade-in 0.08s ease;
+  left: 100%;
+}
+.context-submenu.flip-left {
+  left: auto;
+  right: 100%;
 }
 
 .dialog-overlay {

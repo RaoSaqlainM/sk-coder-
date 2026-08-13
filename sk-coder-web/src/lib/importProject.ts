@@ -29,58 +29,64 @@ function shouldSkip(name: string): boolean {
 }
 
 export async function importFromZip(file: File): Promise<FileNode[]> {
-  const zip = await JSZip.loadAsync(file)
-  const sortedPaths = Object.keys(zip.files).sort()
+  try {
+    const zip = await JSZip.loadAsync(file)
+    const sortedPaths = Object.keys(zip.files).sort()
 
-  const pathMap = new Map<string, FileNode>()
-  const roots: FileNode[] = []
+    const pathMap = new Map<string, FileNode>()
+    const roots: FileNode[] = []
 
-  for (const relativePath of sortedPaths) {
-    const zipFile = zip.files[relativePath]
-    const parts = relativePath.split("/").filter(Boolean)
-    if (parts.length === 0) continue
-    if (parts.some(shouldSkip)) continue
+    for (const relativePath of sortedPaths) {
+      const zipFile = zip.files[relativePath]
+      const parts = relativePath.split("/").filter(Boolean)
+      if (parts.length === 0) continue
+      if (parts.some(shouldSkip)) continue
 
-    let parentNode: FileNode | null = null
-    let currentPath = ""
+      let parentNode: FileNode | null = null
+      let currentPath = ""
 
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i]
-      const isLast = i === parts.length - 1
-      const childPath = currentPath ? `${currentPath}/${part}` : `/${part}`
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i]
+        const isLast = i === parts.length - 1
+        const childPath = currentPath ? `${currentPath}/${part}` : `/${part}`
 
-      if (!pathMap.has(childPath)) {
-        const isFile = isLast && !zipFile.dir
-        const newNode: FileNode = {
-          id: generateId(),
-          name: part,
-          type: isFile ? "file" : "folder",
-          path: childPath,
-          language: isFile ? getLanguage(part) : undefined,
-          children: isFile ? undefined : [],
-        }
-        if (isFile) {
-          try {
-            newNode.content = await zipFile.async("string")
-          } catch {
-            newNode.content = ""
+        if (!pathMap.has(childPath)) {
+          const isFile = isLast && !zipFile.dir
+          const newNode: FileNode = {
+            id: generateId(),
+            name: part,
+            type: isFile ? "file" : "folder",
+            path: childPath,
+            language: isFile ? getLanguage(part) : undefined,
+            children: isFile ? undefined : [],
+          }
+          if (isFile) {
+            try {
+              newNode.content = await zipFile.async("string")
+            } catch (err) {
+              console.error(`Failed to read ${relativePath}:`, err)
+              newNode.content = ""
+            }
+          }
+          pathMap.set(childPath, newNode)
+          if (parentNode) {
+            if (!parentNode.children) parentNode.children = []
+            parentNode.children.push(newNode)
+          } else {
+            roots.push(newNode)
           }
         }
-        pathMap.set(childPath, newNode)
-        if (parentNode) {
-          if (!parentNode.children) parentNode.children = []
-          parentNode.children.push(newNode)
-        } else {
-          roots.push(newNode)
-        }
+
+        parentNode = pathMap.get(childPath)!
+        currentPath = childPath
       }
-
-      parentNode = pathMap.get(childPath)!
-      currentPath = childPath
     }
-  }
 
-  return roots
+    return roots
+  } catch (err) {
+    console.error("ZIP import error:", err)
+    throw new Error(`Failed to import ZIP: ${err instanceof Error ? err.message : String(err)}`)
+  }
 }
 
 export async function importFromFiles(files: FileList): Promise<FileNode[]> {

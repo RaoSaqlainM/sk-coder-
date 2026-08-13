@@ -271,8 +271,22 @@ export default function ContextMenu() {
     toast.info("Go to GitHub panel to open in Codespace")
   }
 
-  const menuLeft = Math.min(x, window.innerWidth - 220)
-  const menuTop = Math.min(y, window.innerHeight - 360)
+  const MENU_WIDTH = 200
+  const MENU_HEIGHT = 380
+  const SUBMENU_WIDTH = 180
+  
+  let menuLeft = x
+  let menuTop = y
+  
+  if (x + MENU_WIDTH > window.innerWidth - 10) {
+    menuLeft = window.innerWidth - MENU_WIDTH - 10
+  }
+  if (y + MENU_HEIGHT > window.innerHeight - 10) {
+    menuTop = window.innerHeight - MENU_HEIGHT - 10
+  }
+  
+  const submenuLeft = menuLeft + MENU_WIDTH + 8 > window.innerWidth - SUBMENU_WIDTH ? "auto" : "100%"
+  const submenuRight = submenuLeft === "auto" ? "100%" : "auto"
 
   return (
     <div className="context-menu" ref={ref} style={{ left: menuLeft, top: menuTop }}>
@@ -293,7 +307,7 @@ export default function ContextMenu() {
         Open in Terminal
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ marginLeft: "auto" }}><polyline points="9 18 15 12 9 6"/></svg>
         {termSubMenu && (
-          <div className="context-submenu">
+          <div className={`context-submenu ${submenuLeft === "auto" ? "flip-left" : ""}`}>
             {TERM_OPTS.map((opt) => (
               <div
                 key={opt.type}
